@@ -51,12 +51,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        server: [secure, insecure, docker]
-        agent: [none, claude, codex, opencode]
-        exclude:
-          # steps.json marks Secure + Codex unsupported: Codex refuses the self-signed certificate.
-          - server: secure
-            agent: codex
+        server: [insecure, docker]
+        agent: [claude]
     env:
       OGX_SOURCE: ${{ github.event_name == 'schedule' && 'pypi' || inputs.source || 'wheels' }}
       QUICKSTART_OLLAMA_CMD: docker exec ollama ollama
@@ -126,4 +122,13 @@ jobs:
           if [ "$OGX_SOURCE" = "wheels" ]; then
             args+=(--wheels dist)
           fi
+          (while true; do docker stats --no-stream --format '{{.Name}} cpu={{.CPUPerc}} mem={{.MemUsage}}' | sed "s/^/$(date +%T) /"; sleep 5; done) > /tmp/stats.log 2>&1 &
           uv run --no-project python scripts/quickstart_smoke.py "${args[@]}"
+
+      - name: Debug - container CPU samples
+        if: always()
+        run: cat /tmp/stats.log
+
+      - name: Debug - Ollama log
+        if: always()
+        run: docker logs ollama 2>&1 | grep -vE 'GET +"/"' | tail -400

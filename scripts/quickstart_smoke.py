@@ -212,6 +212,7 @@ class Runner:
             if error is None:
                 for selection in selections:
                     self._run_client_steps(selection, base_env, work_dir, server_log)
+                print(f"=== server output ===\n{_redact(server_log.read_text(errors='replace'))}")
             else:
                 print(f"FAILED: {error}")
                 if server_log.exists():
