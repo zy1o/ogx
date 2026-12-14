@@ -15,6 +15,12 @@
 #   -f containers/Containerfile \
 #   --build-arg DISTRO_NAME=starter \
 #   --tag docker.io/ogxai/distribution-starter:latest .
+#
+# Image that runs `ogx go` instead of a distribution:
+# docker build \
+#   -f containers/Containerfile \
+#   --build-arg OGX_GO=1 \
+#   --tag ogx:go .
 
 ARG BASE_IMAGE=python:3.14-slim
 # Buildx automatically handles platform selection for the base image when --platform is specified
@@ -36,6 +42,12 @@ ARG CLI_NAME="ogx"
 # auto-instrumentation packages. The default ("") keeps the bootstrap strict.
 ARG OTEL_BEST_EFFORT=""
 ARG RUN_CONFIG_PATH=""
+# Set to run `ogx go` instead of a distribution. `ogx go` picks its providers when it
+# starts, so the image installs the dependencies of every provider it can pick.
+# OGX_GO_PROVIDERS must match the candidates in `_autodetect_providers` and
+# `_add_responses_and_web_search` (src/ogx/cli/stack/lets_go.py).
+ARG OGX_GO=""
+ARG OGX_GO_PROVIDERS="inference=remote::ollama,inference=remote::vllm,inference=remote::sglang,inference=remote::llama-cpp-server,inference=remote::text-embeddings-inference,inference=remote::openai,inference=remote::llama-openai-compat,inference=remote::anthropic,inference=remote::gemini,inference=remote::azure,inference=remote::meta,inference=remote::typesafe,files=inline::localfs,vector_io=inline::faiss,batches=inline::reference,file_processors=inline::auto,messages=inline::builtin,responses=inline::builtin,web_search=remote::brave-search,web_search=remote::tavily-search,web_search=remote::bing-search,web_search=remote::nimble-search,web_search=remote::serply-search,web_search=remote::exa-search,web_search=remote::searchapi-search,web_search=inline::placeholder"
 ARG UV_HTTP_TIMEOUT=500
 ARG UV_EXTRA_INDEX_URL=""
 ARG UV_INDEX_STRATEGY=""
@@ -79,6 +91,7 @@ ENV DISTRO_NAME=${DISTRO_NAME}
 ENV PACKAGE_NAME=${PACKAGE_NAME}
 ENV CLI_NAME=${CLI_NAME}
 ENV RUN_CONFIG_PATH=${RUN_CONFIG_PATH}
+ENV OGX_GO=${OGX_GO}
 
 # Copy the repository so editable installs and run configurations are available.
 COPY . /workspace
@@ -141,18 +154,23 @@ RUN set -eux; \
         fi; \
     fi;
 
-# Install the dependencies for the distribution
+# Install the dependencies for the distribution, or for every provider `ogx go` can pick.
+# list-deps fills in each provider's sample config, and llama-openai-compat's requires
+# an API key, so OGX_GO passes a placeholder that is never used.
 # Explicitly unset UV index env vars to ensure we only use PyPI for distribution deps
 RUN set -eux; \
     unset UV_EXTRA_INDEX_URL UV_INDEX_STRATEGY; \
     if [ -n "$PIP_CONSTRAINT_FILE" ] && [ -f "$PIP_CONSTRAINT_FILE" ]; then \
         export UV_CONSTRAINT="$PIP_CONSTRAINT_FILE"; \
     fi; \
-    if [ -z "$DISTRO_NAME" ]; then \
+    if [ -n "$OGX_GO" ]; then \
+        deps="$(LLAMA_API_KEY=unused "$CLI_NAME" stack list-deps --providers "$OGX_GO_PROVIDERS")"; \
+    elif [ -z "$DISTRO_NAME" ]; then \
         echo "DISTRO_NAME must be provided" >&2; \
         exit 1; \
+    else \
+        deps="$("$CLI_NAME" stack list-deps "$DISTRO_NAME")"; \
     fi; \
-    deps="$("$CLI_NAME" stack list-deps "$DISTRO_NAME")"; \
     if [ -n "$deps" ]; then \
         printf '%s\n' "$deps" | xargs -L1 uv pip install --no-cache; \
     fi
@@ -207,6 +225,13 @@ if env | grep -q '^OTEL_'; then
 fi
 
 CLI_NAME="${CLI_NAME:-ogx}"
+
+# Listen on all interfaces so the server is reachable from outside the container, and
+# serve plain http without API keys, like the distribution images. The dependencies
+# were installed at build time, and the image has no uv to install more.
+if [ -n "$OGX_GO" ]; then
+  exec $CMD_PREFIX "$CLI_NAME" go --host 0.0.0.0 --insecure --no-auth --skip-install-deps "$@"
+fi
 
 if [ -n "$RUN_CONFIG_PATH" ] && [ -f "$RUN_CONFIG_PATH" ]; then
   exec $CMD_PREFIX "$CLI_NAME" run --insecure "$RUN_CONFIG_PATH" "$@"

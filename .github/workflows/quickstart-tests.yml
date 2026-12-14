@@ -83,16 +83,17 @@ jobs:
           uv build --wheel --out-dir dist src/ogx_api
           ls -la dist
 
-      - name: Build the starter image from this checkout
+      - name: Build the ogx go image from this checkout
         if: matrix.server == 'docker' && env.OGX_SOURCE == 'wheels'
         run: |
-          # The Quickstart runs ogxai/distribution-starter. Tag this checkout's build with
-          # that name so pull requests test their own code; nightly runs the published image.
+          # The Quickstart runs ogxai/ogx-go. Tag this checkout's build with that name so
+          # pull requests test their own code; nightly runs the published image.
           # Every Docker job builds its own copy in parallel: passing one image between jobs
-          # would put the build and a multi-gigabyte upload in front of all of them.
+          # would put the build and an upload in front of all of them.
           docker buildx build --platform linux/amd64 --load -f containers/Containerfile \
-            --build-arg INSTALL_MODE=editable --build-arg DISTRO_NAME=starter \
-            --tag ogxai/distribution-starter:latest .
+            --build-arg INSTALL_MODE=editable --build-arg OGX_GO=1 \
+            --tag ogxai/ogx-go:latest .
+          docker image ls ogxai/ogx-go:latest
 
       - name: Start Ollama
         uses: ./.github/actions/setup-ollama

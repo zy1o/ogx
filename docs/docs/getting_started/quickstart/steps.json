@@ -48,16 +48,16 @@
       "reason": "SystemOne needs a decision model, which runs locally on Ollama, vLLM, SGLang, or llama.cpp, or on TypeSafe's API. Pick **Ollama** or **All of them**."
     },
     {
-      "when": { "backend": ["anthropic"], "server": ["secure", "insecure"], "use_case": ["rag"] },
-      "reason": "RAG needs an embedding model, and Anthropic does not serve one. Pick **All of them** to add Ollama's, or **Docker**, which ships a built-in embedding model."
+      "when": { "backend": ["anthropic"], "use_case": ["rag"] },
+      "reason": "RAG needs an embedding model, and Anthropic does not serve one. Pick **All of them** to add Ollama's."
     },
     {
       "when": { "server": ["secure"], "agent": ["codex"] },
       "reason": "Codex cannot skip certificate checks, so it cannot connect to the self-signed certificate `ogx go` serves by default. Pick **Insecure** or **Docker**."
     },
     {
-      "when": { "backend": ["anthropic"], "server": ["insecure"], "agent": ["codex"] },
-      "reason": "Codex talks to the Responses API, which `ogx go` only turns on once it finds an embedding model, and Anthropic does not serve one. Pick **All of them** to add Ollama's, or **Docker**, which ships a built-in embedding model."
+      "when": { "backend": ["anthropic"], "server": ["insecure", "docker"], "agent": ["codex"] },
+      "reason": "Codex talks to the Responses API, which `ogx go` only turns on once it finds an embedding model, and Anthropic does not serve one. Pick **All of them** to add Ollama's."
     }
   ],
   "steps": [
@@ -126,7 +126,7 @@
       "phase": "server",
       "when": { "server": ["docker"] },
       "title": "Start the server",
-      "text": "Run the pre-built [starter image](https://hub.docker.com/r/ogxai/distribution-starter). It serves plain http without API keys, and includes a built-in embedding model.",
+      "text": "Run the pre-built image, which runs `ogx go` inside a container. It serves plain http without API keys.",
       "language": "bash",
       "code": [
         "docker run --rm -p 8321:8321 \\",
@@ -134,9 +134,9 @@
         { "line": "  -e OLLAMA_URL=http://host.docker.internal:11434/v1 \\", "when": { "backend": ["ollama", "all"] } },
         { "line": "  -e OPENAI_API_KEY \\", "when": { "backend": ["openai", "all"] } },
         { "line": "  -e ANTHROPIC_API_KEY \\", "when": { "backend": ["anthropic", "all"] } },
-        "  ogxai/distribution-starter"
+        "  ogxai/ogx-go"
       ],
-      "test": { "server": { "ready": "Uvicorn running", "docker_image": "ogxai/distribution-starter" } }
+      "test": { "server": { "ready": "Uvicorn running", "docker_image": "ogxai/ogx-go" } }
     },
     {
       "id": "docker-linux-ollama",
@@ -149,7 +149,7 @@
         "  -e OLLAMA_URL=http://localhost:11434/v1 \\",
         { "line": "  -e OPENAI_API_KEY \\", "when": { "backend": ["all"] } },
         { "line": "  -e ANTHROPIC_API_KEY \\", "when": { "backend": ["all"] } },
-        "  ogxai/distribution-starter"
+        "  ogxai/ogx-go"
       ],
       "test": { "skip": "CI runs the command above, since its Ollama container listens on all interfaces." }
     },
